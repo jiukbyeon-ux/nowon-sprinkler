@@ -15,20 +15,29 @@
   h1 { font-size:26px; font-weight:800; margin:0 0 6px; line-height:1.3; }
   .lead { color:var(--muted); font-size:15px; line-height:1.55; margin:0 0 26px; }
   .controls { display:grid; grid-template-columns:1fr 1fr; gap:28px; margin-bottom:22px; }
+  .ctl { position:relative; }
+  /* 손잡이를 잡고 있는 동안 위에 따라다니는 값. 배경은 바탕색이라 상자로 보이지 않고 아래 글자만 가린다 */
+  .tip { position:absolute; left:0; top:0; transform:translate(-50%,-100%); font-size:13px; font-weight:800; color:var(--text); background:rgba(255,255,255,.92); padding:0 4px; border-radius:3px; white-space:nowrap; pointer-events:none; opacity:0; transition:opacity .15s; font-variant-numeric:tabular-nums; }
+  .ctl.drag .tip { opacity:1; }
   .ctl label { display:flex; justify-content:space-between; align-items:baseline; font-size:14px; color:var(--muted); font-weight:600; }
   .ctl .val { font-size:30px; font-weight:800; color:var(--text); font-variant-numeric:tabular-nums; }
   .ctl .val small { font-size:16px; font-weight:700; margin-left:2px; }
   input[type=range] { width:100%; margin:12px 0 4px; accent-color:var(--text); }
   .ticks { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
-  .eras { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:0 0 22px; padding:0; list-style:none; }
+  .eras { position:relative; display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:0 0 22px; padding:0; list-style:none; }
   .eras li { font-size:13px; line-height:1.4; color:var(--muted); padding-top:10px; border-top:3px solid var(--line); }
   .eras li b { display:block; font-size:14px; }
-  .eras li.on { color:var(--text); border-top-color:var(--text); }
+  .eras li.on { color:var(--text); }
+  /* 현재 시기 표시선 하나가 칸 사이를 미끄러져 옮겨 간다 */
+  .eras::after { content:""; position:absolute; left:0; top:0; height:3px; width:var(--w,0); background:var(--text); transform:translate(var(--x,0),var(--y,0)); transition:transform .35s cubic-bezier(.3,.7,.2,1), width .35s; }
+  .eras.still::after { transition:none; }
   .stage { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:24px; align-items:end; }
   svg { width:100%; height:auto; display:block; }
   .verdict { font-size:22px; font-weight:800; line-height:1.4; margin:0 0 10px; }
   .verdict .on { color:var(--on); } .verdict .off { color:var(--off); }
   .detail { font-size:15px; line-height:1.6; margin:0 0 14px; }
+  .count { font-size:14px; color:var(--muted); margin:-4px 0 12px; font-variant-numeric:tabular-nums; }
+  .count b { color:var(--text); }
   .legend { display:flex; gap:16px; font-size:13px; color:var(--muted); margin:0 0 14px; }
   .legend i { display:inline-block; width:12px; height:12px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
   .nowon { font-size:14px; line-height:1.6; color:var(--muted); margin:0; }
@@ -36,6 +45,7 @@
   .note { font-size:12.5px; line-height:1.6; color:var(--muted); margin:22px 0 0; }
   /* 움직임: 화면에 들어올 때마다 1층부터 쌓기, 기준선 긋기, 결과 글 올라오기. 슬라이더로 바꾸면 색만 부드럽게 */
   .fl rect.body { transition: fill .4s ease; }
+  #thw { transition: opacity .25s; } #thw.hide { opacity:0; }
   .fl, .roof { transform-box: fill-box; }
   .stage.rise .fl { animation: up .42s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--i) * 40ms); }
   .stage.rise .roof { animation: up .42s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--n) * 40ms + 60ms); }
@@ -56,11 +66,12 @@
   @keyframes fade2 { from { opacity: 0; } }
   .stage .swap { animation: swap .3s ease; }
   @keyframes swap { from { opacity: .15; } }
-  @media (prefers-reduced-motion: reduce) { .stage * { animation: none !important; transition: none !important; } .stage.pre * { opacity: 1 !important; } }
+  @media (prefers-reduced-motion: reduce) { .stage *, .eras::after, .tip { animation: none !important; transition: none !important; } .stage.pre * { opacity: 1 !important; } }
   @media (max-width:620px) {
     .controls { grid-template-columns:1fr; gap:18px; }
     .eras { grid-template-columns:repeat(2,1fr); }
-    .stage { grid-template-columns:1fr; }
+    .stage { grid-template-columns:1fr; gap:8px; } /* 개수 줄이 더해진 만큼 간격을 줄여 전체 높이는 그대로 */
+    .note { margin-top:14px; }
   }
 </style>
 </head>
@@ -73,11 +84,13 @@
     <div class="ctl">
       <label for="year">준공 연도 <span class="val" id="yearVal"></span></label>
       <input type="range" id="year" min="1975" max="2026" value="1994">
+      <output class="tip" id="yearTip" aria-hidden="true"></output>
       <div class="ticks"><span>1975</span><span>1990</span><span>2005</span><span>2018</span><span>2026</span></div>
     </div>
     <div class="ctl">
       <label for="floors">아파트 최고 층수 <span class="val" id="floorVal"></span></label>
       <input type="range" id="floors" min="5" max="35" value="15">
+      <output class="tip" id="floorTip" aria-hidden="true"></output>
       <div class="ticks"><span>5층</span><span>15층</span><span>25층</span><span>35층</span></div>
     </div>
   </div>
@@ -94,6 +107,7 @@
     <div>
       <p class="verdict" id="verdict"></p>
       <p class="detail" id="detail"></p>
+      <p class="count" id="count"></p>
       <div class="legend"><span><i style="background:var(--on)"></i>지을 때 의무</span><span><i style="background:var(--off)"></i>의무 없음</span></div>
       <p class="nowon" id="nowon"></p>
     </div>
@@ -121,92 +135,214 @@ function requiredFloors(rule, top) {
   return null;
 }
 
-let drawn = null; // 지금 그려진 층수
-function drawBuilding(top, req, rule) {
-  const svg = $("bld");
-  const W = 420, H = 470, base = H - 20, roof = 14, maxH = base - roof - 24;
-  const fh = Math.min(26, maxH / top), bw = 190, x0 = 120;
-  const isOn = f => req && f >= req[0] && f <= req[1];
-  if (drawn === top) {
-    // 층수는 그대로: 색과 기준선만 바꾼다(전환 애니메이션)
-    svg.querySelectorAll(".fl").forEach(g => {
-      g.querySelector("rect.body").style.fill = isOn(+g.dataset.f) ? "var(--on)" : "var(--off)";
-    });
-    const th = svg.querySelector(".thg"), show = rule === "16up" && top >= 16;
-    if (th && show && th.style.display === "none") { th.classList.remove("draw"); void th.getBoundingClientRect(); th.classList.add("draw"); }
-    if (th) th.style.display = show ? "" : "none";
-    return;
-  }
-  drawn = top;
+// 그림은 처음 한 번만 만든다: 층 35개·라벨 35개·지붕·기준선을 미리 두고, 슬라이더를 끄는 동안엔 위치·투명도·색만 바꾼다
+const MAX = 35, base = 450, ROOF = 14, maxH = base - ROOF - 24, bw = 190, x0 = 120, DROP = 14;
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const fhOf = top => Math.min(26, maxH / top);
+const labelOn = (f, top) => f <= top && (f === 1 || f % 5 === 0 || f === top) && !(f !== top && top - f < 2);
+const ease = t => 1 - Math.pow(1 - t, 3);
+let F = [], L = [], roofG, thw, thg;
+// 시간에 따라 from → to로 가는 값. 도중에 목표가 바뀌면 지금 값에서 다시 출발
+const tw = v => ({ from: v, to: v, t0: 0, dur: 1 });
+const val = (o, t) => o.from + (o.to - o.from) * ease(Math.min(1, Math.max(0, (t - o.t0) / o.dur)));
+const aim = (o, to, t, delay, dur) => { if (o.to === to) return; o.from = val(o, t); o.to = to; o.t0 = t + (RM ? 0 : delay); o.dur = RM ? 1e-6 : dur; };
+const S = { top: 0, fh: 26, fhT: 26, roof: null, on: 0, off: 0, onT: 0, offT: 0, era: -1, th: false, raf: 0, last: 0 };
+
+function build() {
   let s = `<rect x="${x0 - 22}" y="${base}" width="${bw + 44}" height="8" rx="2" fill="#bdb6af"/>`;
-  for (let f = 1; f <= top; f++) {
-    const y = base - f * fh;
-    s += `<g class="fl" data-f="${f}" style="--i:${f}"><rect class="body" x="${x0}" y="${y + 1}" width="${bw}" height="${fh - 2}" rx="1.5" style="fill:${isOn(f) ? "var(--on)" : "var(--off)"}"/>`;
-    if (fh >= 9) {
-      const wh = Math.max(2, fh * 0.32), wy = y + (fh - wh) / 2;
-      for (let k = 0; k < 6; k++) s += `<rect x="${x0 + 12 + k * 30}" y="${wy}" width="18" height="${wh}" rx="1" fill="#fff" opacity=".75"/>`;
-    }
-    s += `</g>`;
-    if ((f === 1 || f % 5 === 0 || f === top) && !(f !== top && top - f < 2))
-      s += `<text class="lbl" style="--i:${f}" x="${x0 - 12}" y="${y + fh / 2 + 5}" text-anchor="end" font-size="14" font-weight="700" fill="var(--text)">${f}층</text>`;
+  for (let f = 1; f <= MAX; f++) {
+    s += `<g class="pos" opacity="0"><g class="fl" data-f="${f}" style="--i:${f}"><rect class="body" x="${x0}" width="${bw}" rx="1.5"/>`;
+    for (let k = 0; k < 6; k++) s += `<rect class="win" x="${x0 + 12 + k * 30}" width="18" rx="1" fill="#fff" opacity=".75"/>`;
+    s += `</g></g>`;
   }
-  const ytop = base - top * fh;
-  s += `<rect class="roof" x="${x0 - 6}" y="${ytop - roof}" width="${bw + 12}" height="${roof - 4}" rx="2" fill="#8f8882"/>`;
-  if (top >= 16) {
-    const ly = base - 15 * fh;
-    s += `<g class="thg" style="display:${rule === "16up" ? "" : "none"}"><line class="th" x1="${x0 - 40}" x2="${x0 + bw + 30}" y1="${ly}" y2="${ly}" stroke="var(--on)" stroke-width="2" stroke-dasharray="6 5"/>`;
-    s += `<text class="th" x="${x0 + bw + 34}" y="${ly + 5}" font-size="14" font-weight="700" fill="var(--on)">16층 기준</text></g>`;
-  }
-  svg.style.setProperty("--n", top);
-  const first = !svg.innerHTML;
+  for (let f = 1; f <= MAX; f++)
+    s += `<g class="lp" opacity="0"><text class="lbl" style="--i:${f}" x="${x0 - 12}" y="0" text-anchor="end" font-size="14" font-weight="700" fill="var(--text)">${f}층</text></g>`;
+  s += `<g id="roofPos"><rect class="roof" x="${x0 - 6}" y="0" width="${bw + 12}" height="${ROOF - 4}" rx="2" fill="#8f8882"/></g>`;
+  s += `<g id="thw" class="hide"><g class="thg"><line class="th" x1="${x0 - 40}" x2="${x0 + bw + 30}" y1="0" y2="0" stroke="var(--on)" stroke-width="2" stroke-dasharray="6 5"/>`;
+  s += `<text class="th" x="${x0 + bw + 34}" y="5" font-size="14" font-weight="700" fill="var(--on)">16층 기준</text></g></g>`;
+  const svg = $("bld");
   svg.innerHTML = s;
-  // 층수 슬라이더를 끄는 동안엔 매번 쌓지 않고 바로 그린다. 쌓기는 처음과 다시 화면에 들어올 때만
-  if (first) replay(); else $("stage").classList.remove("rise");
+  F = [...svg.querySelectorAll(".pos")].map(g => ({ g, body: g.querySelector(".body"), wins: [...g.querySelectorAll(".win")], p: tw(0), op: -1, on: null }));
+  L = [...svg.querySelectorAll(".lp")].map(g => ({ g, a: tw(0), op: -1 }));
+  roofG = $("roofPos"); thw = $("thw"); thg = svg.querySelector(".thg");
+}
+
+// 슬라이더 값이 바뀔 때마다: 목표만 정하고, 실제 움직임은 frame()이 한 프레임에 몰아서 그린다
+function setTarget(top, req, eraIdx, rule) {
+  const t = performance.now(), old = S.top;
+  if (top !== old) {
+    for (let f = 1; f <= MAX; f++) {
+      const want = f <= top ? 1 : 0;
+      // 늘 땐 아래에서 위로 하나씩 얹고, 줄 땐 위층부터 뺀다(한 번에 여러 층이 바뀔 때만 지연이 생김)
+      const d = want ? Math.max(0, f - old - 1) * 30 : Math.max(0, old - f) * 22;
+      aim(F[f - 1].p, want, t, d, want ? 300 : 200);
+    }
+    S.top = top; S.fhT = fhOf(top);
+    if (!old) { S.fh = S.fhT; F.forEach(o => { o.p.from = o.p.to; }); } // 처음 그릴 땐 바로 그 자리에
+  }
+  for (let f = 1; f <= MAX; f++) aim(L[f - 1].a, labelOn(f, top) ? 1 : 0, t, 0, 180);
+  if (!old) L.forEach(o => { o.a.from = o.a.to; });
+
+  // 색: 시기가 바뀌거나 여러 층이 한꺼번에 뒤집히면 아래층부터 물결처럼, 한 층만 바뀌면 바로
+  const isOn = f => !!(req && f >= req[0] && f <= req[1]);
+  const flipIdx = F.map((o, i) => o.on !== null && o.p.to === 1 && o.on !== isOn(i + 1) ? i : -1).filter(i => i >= 0);
+  const flips = flipIdx.length, low = flips ? flipIdx[0] : 0;
+  const wave = (S.era !== -1 && eraIdx !== S.era) || flips > 1;
+  const fresh = [];
+  F.forEach((o, i) => {
+    const on = isOn(i + 1);
+    if (o.on === on) return;
+    if (o.on === null || val(o.p, t) < 0.02) { o.body.style.transition = "none"; fresh.push(o); } // 안 보이던 층은 새 색으로 바로
+    else o.body.style.transitionDelay = wave ? `${Math.max(0, i - low) * 25}ms` : "0ms";
+    o.body.style.fill = on ? "var(--on)" : "var(--off)";
+    o.on = on;
+  });
+  if (fresh.length) { void $("bld").getBoundingClientRect(); fresh.forEach(o => { o.body.style.transition = ""; o.body.style.transitionDelay = "0ms"; }); }
+
+  // 16층 기준선: 나타날 땐 왼쪽부터 긋고, 사라질 땐 흐려진다
+  const th = rule === "16up" && top >= 16;
+  if (th && !S.th) { thg.classList.remove("draw"); void thg.getBoundingClientRect(); thg.classList.add("draw"); }
+  thw.classList.toggle("hide", !th); S.th = th;
+
+  S.onT = req ? req[1] - req[0] + 1 : 0; S.offT = top - S.onT;
+  if (S.era === -1) { S.on = S.onT; S.off = S.offT; }
+  S.era = eraIdx;
+  kick();
+}
+
+function kick() { if (!S.raf) { S.last = performance.now(); S.raf = requestAnimationFrame(frame); } }
+function frame(t) {
+  const dt = Math.min(64, t - S.last); S.last = t;
+  const k = RM ? 1 : 1 - Math.exp(-dt / 90), near = (a, b, e) => Math.abs(a - b) < e;
+  let busy = false;
+  S.fh += (S.fhT - S.fh) * k; if (near(S.fh, S.fhT, 0.01)) S.fh = S.fhT; else busy = true;
+  // 늘릴 땐 그림 높이를 넘지 않게 바로 줄이고, 줄일 땐 천천히 키운다(빨리 끌어도 위로 잘리지 않음)
+  let hi = S.top; F.forEach((o, i) => { if (o.p.to || val(o.p, t) > 0.002) hi = Math.max(hi, i + 1); });
+  const fh = Math.min(S.fh, maxH / hi), resize = S.drawnFh !== fh; S.drawnFh = fh;
+  let roofY = base - S.top * fh;
+  F.forEach((o, i) => {
+    const f = i + 1, p = val(o.p, t);
+    if (p !== o.p.to) busy = true;
+    if (p <= 0.001 && o.op === 0) return;
+    // 들어오는 층은 위에서 살짝 떨어지며 자리 잡고, 빠지는 층은 제자리에서 흐려진다
+    const y = base - f * fh - (o.p.to ? (1 - p) * DROP : 0);
+    // 지붕은 실제로 보이는 맨 위층 위에 얹힌다(빠지는 층은 흐려지는 만큼 눌려 내려감)
+    if (p > 0.002) roofY = Math.min(roofY, o.p.to ? y : base - (f - 1) * fh - p * fh);
+    o.g.setAttribute("transform", `translate(0 ${y.toFixed(2)})`);
+    const op = +p.toFixed(3); if (op !== o.op) { o.g.setAttribute("opacity", op); o.op = op; }
+    if (resize || !o.sized) {
+      o.body.setAttribute("y", 1); o.body.setAttribute("height", (fh - 2).toFixed(2));
+      const wh = Math.max(2, fh * 0.32), wy = ((fh - wh) / 2).toFixed(2);
+      o.wins.forEach(w => { w.setAttribute("y", wy); w.setAttribute("height", wh.toFixed(2)); });
+      o.sized = true;
+    }
+  });
+  if (resize) F.forEach(o => { if (o.op === 0) o.sized = false; });
+  L.forEach((o, i) => {
+    const f = i + 1, a = val(o.a, t) * val(F[i].p, t);
+    if (val(o.a, t) !== o.a.to) busy = true;
+    const op = +a.toFixed(3);
+    if (op === 0 && o.op === 0) return;
+    o.g.setAttribute("transform", `translate(0 ${(base - f * fh + fh / 2 + 5).toFixed(2)})`);
+    if (op !== o.op) { o.g.setAttribute("opacity", op); o.op = op; }
+  });
+  if (S.roof === null) S.roof = roofY;
+  S.roof += (roofY - S.roof) * (RM ? 1 : 1 - Math.exp(-dt / 45)); if (near(S.roof, roofY, 0.05)) S.roof = roofY; else busy = true;
+  roofG.setAttribute("transform", `translate(0 ${(S.roof - ROOF).toFixed(2)})`);
+  thw.setAttribute("transform", `translate(0 ${(base - 15 * fh).toFixed(2)})`);
+  // 의무 층 개수: 카운트하듯 한 칸씩 따라간다
+  S.on += (S.onT - S.on) * k; S.off += (S.offT - S.off) * k;
+  if (near(S.on, S.onT, 0.4) && near(S.off, S.offT, 0.4)) { S.on = S.onT; S.off = S.offT; } else busy = true;
+  const txt = `의무 층 <b>${Math.round(S.on)}개</b> · 의무 없는 층 <b>${Math.round(S.off)}개</b>`;
+  if ($("count").innerHTML !== txt) $("count").innerHTML = txt;
+  S.raf = busy ? requestAnimationFrame(frame) : 0;
+}
+
+// 현재 시기 표시선을 그 칸 위로 옮긴다(모바일 2줄 배치도 같이)
+function placeEraMark(still) {
+  const ul = $("eras"), li = ul.querySelector("li.on");
+  if (!li) return;
+  ul.classList.toggle("still", !!still);
+  ul.style.setProperty("--x", li.offsetLeft + "px");
+  ul.style.setProperty("--y", li.offsetTop + "px");
+  ul.style.setProperty("--w", li.offsetWidth + "px");
+  if (still) { void ul.offsetWidth; ul.classList.remove("still"); }
+}
+
+// 손잡이 위 말풍선: 잡고 있는 동안, 키보드로 바꿀 땐 잠깐 보인다
+function placeTips() {
+  [["year", "yearTip", "년"], ["floors", "floorTip", "층"]].forEach(([id, tip, unit]) => {
+    const r = $(id), o = $(tip), w = r.offsetWidth, thumb = 16;
+    const x = r.offsetLeft + thumb / 2 + ((r.value - r.min) / (r.max - r.min)) * (w - thumb);
+    o.textContent = r.value + unit;
+    o.style.left = x.toFixed(1) + "px"; o.style.top = (r.offsetTop - 2) + "px";
+  });
+}
+function tips() {
+  ["year", "floors"].forEach(id => {
+    const r = $(id), c = r.closest(".ctl");
+    let hold = false, timer = 0;
+    r.addEventListener("pointerdown", () => { hold = true; clearTimeout(timer); placeTips(); c.classList.add("drag"); });
+    const up = () => { if (!hold) return; hold = false; timer = setTimeout(() => c.classList.remove("drag"), 350); };
+    addEventListener("pointerup", up); addEventListener("pointercancel", up);
+    r.addEventListener("input", () => { placeTips(); c.classList.add("drag"); clearTimeout(timer); if (!hold) timer = setTimeout(() => c.classList.remove("drag"), 800); });
+  });
+  placeTips();
 }
 
 // 쌓아 올리는 애니메이션을 처음부터 다시
 function replay() {
   const st = $("stage");
+  st.style.setProperty("--n", S.top);
   st.querySelectorAll(".swap").forEach(e => e.classList.remove("swap"));
   st.classList.remove("rise", "pre"); void st.getBoundingClientRect(); st.classList.add("rise");
 }
 
+let kind = "";
 function update() {
   const y = +$("year").value, top = +$("floors").value;
   $("yearVal").innerHTML = `${y}<small>년</small>`;
   $("floorVal").innerHTML = `${top}<small>층</small>`;
   const i = eraOf(y), era = ERAS[i], req = requiredFloors(era.rule, top);
+  const prevEra = S.era;
   [...$("eras").children].forEach((li, k) => li.classList.toggle("on", k === i));
-  drawBuilding(top, req, era.rule);
+  placeEraMark(prevEra === -1);
+  setTarget(top, req, i, era.rule);
 
-  let v, d;
+  let v, d, kd;
   if (era.rule === "none") {
-    v = `<span class="off">모든 층 의무 없음</span>`;
+    v = `<span class="off">모든 층 의무 없음</span>`; kd = "none";
     d = `${y}년엔 아파트에 스프링클러를 달아야 한다는 규정이 아예 없었어요.`;
   } else if (!req) {
     const need = era.rule === "16up" ? 16 : era.rule === "11all" ? 11 : 6;
-    v = `<span class="off">모든 층 의무 없음</span>`;
+    v = `<span class="off">모든 층 의무 없음</span>`; kd = "short" + need;
     d = `${y}년 기준은 ${need}층 이상 건물에만 적용돼서, ${top}층 아파트는 대상이 아니었어요.`;
   } else if (req[0] === 1) {
-    v = `<span class="on">모든 층 의무</span>`;
+    v = `<span class="on">모든 층 의무</span>`; kd = "all";
     d = `${y}년 기준으로 ${top}층 아파트는 1층부터 ${top}층까지 전부 스프링클러를 달아야 했어요.`;
   } else {
-    v = `<span class="on">16~${top}층만 의무</span><br><span class="off">1~15층은 의무 없음</span>`;
+    v = `<span class="on">16~${top}층만 의무</span><br><span class="off">1~15층은 의무 없음</span>`; kd = "16up";
     d = `${y}년 기준은 16층 이상 층에만 적용돼서, 아래 15개 층은 지금도 스프링클러가 없을 가능성이 커요.`;
   }
   const prev = { 1990: "1989", 2005: "1990~2004", 2018: "2005~2017" };
   const edge = [1990, 2005, 2018].find(b => y >= b && y <= b + 1);
   if (edge) d += ` 다만 기준이 바뀐 직후라, 허가를 그 전(${prev[edge]}년) 기준으로 받았을 수 있어요.`;
+  kd += "|" + i + "|" + !!edge;
   const out = [$("verdict"), $("detail"), $("nowon")];
-  const changed = $("verdict").innerHTML !== v || $("detail").textContent !== d;
-  const had = $("verdict").innerHTML;
+  const had = kind;
+  // 숫자만 바뀔 땐(16~23층 → 16~24층) 글을 그대로 바꾸고, 결과의 종류가 바뀔 때만 살짝 흐렸다가 또렷하게
   $("verdict").innerHTML = v; $("detail").textContent = d; $("nowon").innerHTML = era.nowon;
-  // 결과가 바뀌면 글을 살짝 흐렸다가 또렷하게(타이머 없이 바로 바꿔서 슬라이더를 빨리 끌어도 어긋나지 않게)
-  if (changed && had) out.forEach(e => { e.classList.remove("swap"); void e.offsetWidth; e.classList.add("swap"); });
+  if (had && had !== kd) out.forEach(e => { e.classList.remove("swap"); void e.offsetWidth; e.classList.add("swap"); });
+  kind = kd;
 }
+
 $("year").addEventListener("input", update);
 $("floors").addEventListener("input", update);
+build();
 update();
+replay();
+tips();
+addEventListener("resize", () => { placeEraMark(true); placeTips(); });
 // 스크롤해서 위젯이 다시 화면에 들어올 때마다 1층부터 다시 쌓는다(노션 iframe 안에서도 동작).
 // 완전히 나가면 숨겨 두고, 35% 이상 보이면 쌓기 시작
 new IntersectionObserver(es => es.forEach(e => {
